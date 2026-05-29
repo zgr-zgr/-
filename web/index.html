@@ -1,0 +1,1141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GraphRAG Agent Web</title>
+  <style>
+    :root {
+      --bg: #f4f8ff;
+      --panel: rgba(255, 255, 255, .92);
+      --panel2: #f8fbff;
+      --line: #d7e6fb;
+      --line-strong: #b8d3f4;
+      --text: #102033;
+      --muted: #64748b;
+      --blue: #2563eb;
+      --blue-2: #0ea5e9;
+      --blue-3: #e0f2fe;
+      --green: #10b981;
+      --yellow: #f59e0b;
+      --red: #e11d48;
+      --shadow: 0 18px 45px rgba(37, 99, 235, .12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font: 14px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 12% 12%, rgba(14, 165, 233, .22), transparent 28%),
+        radial-gradient(circle at 86% 4%, rgba(37, 99, 235, .18), transparent 30%),
+        linear-gradient(180deg, #ffffff 0%, var(--bg) 48%, #edf6ff 100%);
+      overflow: hidden;
+    }
+    ::selection { color: #fff; background: rgba(37, 99, 235, .78); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb { background: #bfd7f6; border: 3px solid transparent; border-radius: 999px; background-clip: content-box; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    header {
+      height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      border-bottom: 1px solid rgba(184, 211, 244, .82);
+      background: rgba(255, 255, 255, .82);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px rgba(37, 99, 235, .08);
+    }
+    h1 { font-size: 18px; margin: 0; letter-spacing: .2px; color: #0f2a4a; }
+    #status { color: var(--muted); font-size: 12px; }
+    main {
+      height: calc(100vh - 62px);
+      display: grid;
+      grid-template-columns: minmax(390px, 43%) minmax(460px, 57%);
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 16px;
+      padding: 16px;
+    }
+    section { min-width: 0; min-height: 0; }
+    .chat,
+    .graph,
+    .fileSearch {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+    .chat {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    #messages {
+      padding: 20px;
+      overflow: auto;
+      scroll-behavior: smooth;
+      background: linear-gradient(180deg, rgba(239, 246, 255, .62), rgba(255, 255, 255, .35));
+    }
+    .msg {
+      max-width: 96%;
+      margin: 0 0 14px;
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, .06);
+    }
+    .user { margin-left: auto; color: #fff; border-color: transparent; background: linear-gradient(135deg, #2563eb, #0ea5e9); }
+    .assistant { color: var(--text); background: rgba(255, 255, 255, .96); }
+    .assistant h1, .assistant h2, .assistant h3 { margin: 12px 0 8px; line-height: 1.25; color: #0f2a4a; }
+    .assistant h1 { font-size: 20px; }
+    .assistant h2 { font-size: 17px; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
+    .assistant h3 { font-size: 15px; }
+    .assistant p { margin: 8px 0; }
+    .assistant ul, .assistant ol { margin: 8px 0 8px 22px; padding: 0; }
+    .assistant li { margin: 4px 0; }
+    .assistant strong { color: #0f172a; }
+    .assistant a { color: var(--blue); }
+    .assistant code { padding: 2px 6px; border-radius: 6px; background: #eef6ff; color: #075985; border: 1px solid #dbeafe; }
+    .assistant pre { overflow: auto; padding: 11px; border-radius: 12px; background: #f8fbff; border: 1px solid var(--line); }
+    .assistant blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--blue); color: #334155; background: #f5faff; }
+    .assistant hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+    .assistant .math-block { overflow-x: auto; padding: 8px 0; }
+    .assistant .citation { color: #2563eb; font-size: 12px; }
+    .assistant .citation.clickable { cursor: pointer; border-bottom: 1px dashed #2563eb; }
+    .assistant .citation.clickable:hover { color: #0f4bc7; background: rgba(37, 99, 235, .08); }
+    .assistant img, .user img { max-width: min(100%, 520px); max-height: 360px; border-radius: 14px; border: 1px solid var(--line); display: block; margin: 8px 0; background: #fff; }
+    .thinking { color: #34516f; background: #eff7ff; font-size: 12px; font-style: italic; }
+    .thinking::before { content: "thinking\A"; white-space: pre; color: #2563eb; font-style: normal; font-weight: 800; }
+    .tool { color: #92400e; background: #fff7ed; border-color: #fed7aa; font-size: 12px; }
+    .error { color: #9f1239; background: #fff1f2; border-color: #fecdd3; }
+    .composer {
+      padding: 14px;
+      border-top: 1px solid var(--line);
+      background: rgba(255, 255, 255, .94);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 10px;
+      align-items: end;
+    }
+    textarea {
+      resize: none;
+      min-height: 54px;
+      max-height: 140px;
+      padding: 12px 14px;
+      color: var(--text);
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      background: #fff;
+      outline: none;
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, .03);
+    }
+    textarea:focus, .fileSearch input:focus { border-color: var(--blue-2); box-shadow: 0 0 0 4px rgba(14, 165, 233, .14); }
+    button {
+      width: 86px;
+      min-height: 40px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 16px;
+      color: #fff;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 20px rgba(37, 99, 235, .22);
+      transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
+    }
+    .composer > button { height: 54px; }
+    button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 26px rgba(37, 99, 235, .28); }
+    button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+    .uploadBtn {
+      width: 46px;
+      height: 54px;
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      color: var(--blue);
+      background: #fff;
+      cursor: pointer;
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .uploadBtn:hover { background: #eff7ff; border-color: var(--blue-2); }
+    #fileInput { display: none; }
+    #preview {
+      grid-column: 1 / -1;
+      display: none;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 2px;
+    }
+    .thumb {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: #f8fbff;
+      box-shadow: 0 8px 18px rgba(15, 23, 42, .06);
+    }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb button {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      color: white;
+      background: rgba(225, 29, 72, .9);
+      padding: 0;
+      min-height: 0;
+      font-size: 14px;
+      line-height: 1;
+      box-shadow: none;
+    }
+    .graph {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .fileSearch {
+      grid-column: 1 / -1;
+      padding: 14px 16px;
+      background: linear-gradient(180deg, #ffffff, #f5faff);
+    }
+    .fileSearchTitle { font-weight: 800; margin-bottom: 8px; color: #0f2a4a; }
+    .fileSearchRow { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+    .fileSearch input {
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--line-strong);
+      outline: none;
+      color: var(--text);
+      background: #fff;
+    }
+    .fileSearch button { height: 40px; }
+    .fileResults {
+      margin-top: 10px;
+      max-height: 120px;
+      overflow: auto;
+      display: grid;
+      gap: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+    .fileResults > .graphHint { grid-column: 1 / -1; }
+    .fileResult {
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 8px 18px rgba(15, 23, 42, .04);
+    }
+    .fileResultName { font-weight: 800; color: #0f4bc7; word-break: break-all; }
+    .fileResultMeta { color: var(--muted); font-size: 12px; word-break: break-all; margin-top: 3px; }
+    .fileResultActions { display: flex; gap: 12px; margin-top: 7px; font-size: 12px; flex-wrap: wrap; }
+    .fileResultActions a { color: var(--blue); text-decoration: none; font-weight: 700; }
+    .fileResultActions a:hover { text-decoration: underline; }
+    .graphTop {
+      padding: 13px 16px;
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, .92);
+    }
+    .graphTitle { font-weight: 800; color: #0f2a4a; }
+    .graphHint { color: var(--muted); font-size: 12px; }
+    .graphActions { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+    .graphActions button { width: auto; min-width: 92px; height: 36px; min-height: 36px; padding: 0 14px; border-radius: 12px; }
+    #graphWrap { position: relative; min-height: 420px; background: linear-gradient(180deg, #f8fbff, #eef7ff); }
+    svg { display: block; width: 100%; height: 100%; }
+    .edge { stroke: rgba(86, 119, 160, .5); stroke-width: 1.8; }
+    .graphNode { cursor: pointer; }
+    .node { cursor: pointer; filter: drop-shadow(0 7px 12px rgba(37, 99, 235, .22)); }
+    .node.entity { fill: #2563eb; }
+    .node.entity.alt { fill: #0ea5e9; }
+    .node.selected { stroke: #f59e0b; stroke-width: 4px; }
+    .label { fill: #0f2a4a; font-size: 13px; font-weight: 800; paint-order: stroke; stroke: rgba(255,255,255,.96); stroke-width: 5px; stroke-linejoin: round; pointer-events: auto; cursor: pointer; }
+    .nodeInfo,
+    .citationInfo {
+      z-index: 20;
+      width: min(460px, calc(100% - 28px));
+      max-height: 42%;
+      overflow: hidden;
+      border: 1px solid #bfdbfe;
+      border-radius: 16px;
+      color: #17324d;
+      background: rgba(255, 255, 255, .96);
+      box-shadow: 0 16px 36px rgba(37, 99, 235, .16);
+      backdrop-filter: blur(10px);
+    }
+    .nodeInfo {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+    }
+    .citationInfo {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 1200;
+      width: min(560px, calc(100vw - 48px));
+      max-height: min(70vh, 620px);
+      display: none;
+    }
+    .dragHandle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      color: #0f4bc7;
+      background: linear-gradient(180deg, #eff6ff, #ffffff);
+      border-bottom: 1px solid #dbeafe;
+      font-weight: 900;
+      cursor: move;
+      user-select: none;
+      touch-action: none;
+    }
+    .panelClose {
+      width: 26px;
+      min-height: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 999px;
+      box-shadow: none;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .nodeInfoBody,
+    .citationBody {
+      max-height: calc(42vh - 42px);
+      overflow: auto;
+      padding: 12px 14px;
+      white-space: pre-wrap;
+    }
+    .citationBody { max-height: calc(min(70vh, 620px) - 42px); }
+    .nodeInfoTitle { color: #0f4bc7; font-weight: 900; margin-bottom: 6px; }
+    .nodeInfoMeta { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+    .graph.expanded {
+      position: fixed;
+      inset: 14px;
+      z-index: 1000;
+      border-radius: 24px;
+      background: #fff;
+    }
+    .graph.expanded .fileSearch { display: none; }
+    .graph.expanded #graphWrap { min-height: 0; }
+    .graph.expanded #details { max-height: 150px; }
+    #details {
+      max-height: 160px;
+      overflow: auto;
+      border-top: 1px solid var(--line);
+      padding: 12px 16px;
+      color: #475569;
+      background: #ffffff;
+      white-space: pre-wrap;
+    }
+    .pill {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      padding: 4px 9px;
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      color: #1d4ed8;
+      background: #eff6ff;
+      font-size: 12px;
+      margin-left: 8px;
+    }
+    @media (max-width: 900px) {
+      body { overflow: auto; }
+      main { height: auto; grid-template-columns: 1fr; grid-template-rows: auto auto auto; padding: 12px; }
+      .chat { height: 58vh; }
+      .graph { height: 72vh; }
+      .fileSearch { grid-column: 1; }
+      .fileSearchRow { grid-template-columns: 1fr; }
+      .fileSearch button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>水声工程 GraphRAG Agent <span class="pill">Web Chat</span></h1>
+    <div id="status">连接中...</div>
+  </header>
+
+  <main>
+    <div class="fileSearch">
+      <div class="fileSearchTitle">关键词匹配</div>
+      <div class="fileSearchRow">
+        <input id="fileSearchInput" placeholder="输入关键词，例如：水下声光通信" />
+        <button id="fileSearchBtn" type="button">搜索</button>
+        <button id="fileRefreshBtn" type="button" title="刷新索引">刷新</button>
+      </div>
+      <div class="graphHint">输入关键词后，可匹配相关原文并打开或下载。</div>
+      <div class="fileResults" id="fileResults"></div>
+    </div>
+
+    <section class="chat">
+      <div id="messages"></div>
+      <form class="composer" id="form">
+        <label class="uploadBtn" for="fileInput" title="上传图片">＋</label>
+        <input id="fileInput" type="file" accept="image/*" multiple />
+        <textarea id="input" placeholder="输入问题，例如：描述这张图片，或让 Agent 生成统计图" autocomplete="off"></textarea>
+        <button id="send" type="submit">发送</button>
+        <div id="preview"></div>
+      </form>
+    </section>
+
+    <section class="graph">
+      <div class="graphTop">
+        <div>
+          <div class="graphTitle">实时 GraphRAG 实体 / 关系图</div>
+          <div class="graphHint" id="graphMeta">等待问题...</div>
+        </div>
+        <div class="graphActions">
+          <div class="graphHint">节点可点击查看说明</div>
+          <button id="graphExpandBtn" type="button">放大图谱</button>
+        </div>
+      </div>
+      <div id="graphWrap">
+        <div id="nodeInfo" class="nodeInfo">
+          <div class="dragHandle">节点信息（可拖动）</div>
+          <div class="nodeInfoBody">点击图中的节点，可在这里查看实体说明和相关关系。</div>
+        </div>
+        <svg id="graphSvg"></svg>
+      </div>
+      <div id="details">这里会展示相关实体、关系和检索片段。</div>
+    </section>
+  </main>
+
+  <div id="citationInfo" class="citationInfo">
+    <div class="dragHandle">
+      <span>引用原文（可拖动）</span>
+      <button id="citationClose" class="panelClose" type="button" title="关闭">×</button>
+    </div>
+    <div id="citationBody" class="citationBody"></div>
+  </div>
+
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], processEscapes: true },
+      startup: { typeset: false }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const messages = $('messages');
+    const input = $('input');
+    const send = $('send');
+    const fileInput = $('fileInput');
+    const preview = $('preview');
+    const statusEl = $('status');
+    const graphMeta = $('graphMeta');
+    const details = $('details');
+    const nodeInfo = $('nodeInfo');
+    const citationInfo = $('citationInfo');
+    const citationBody = $('citationBody');
+    const citationClose = $('citationClose');
+    const svg = $('graphSvg');
+    const graphExpandBtn = $('graphExpandBtn');
+    const fileSearchInput = $('fileSearchInput');
+    const fileSearchBtn = $('fileSearchBtn');
+    const fileRefreshBtn = $('fileRefreshBtn');
+    const fileResults = $('fileResults');
+    const threadId = 'web-' + Math.random().toString(16).slice(2, 10);
+    let currentAssistant = null;
+    let currentThinking = null;
+    let uploadedImages = [];
+    let citationContexts = new Map();
+    let currentTurnContextIds = [];
+    let lastGraph = null;
+    let floatingZ = 1200;
+
+    function makeDraggable(panel, opts = {}) {
+      const handle = panel.querySelector(opts.handleSelector || '.dragHandle');
+      if (!handle) return;
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button, a, input, textarea')) return;
+        e.preventDefault();
+        const fixed = !!opts.fixed;
+        const parent = fixed ? null : panel.offsetParent;
+        const panelRect = panel.getBoundingClientRect();
+        const parentRect = fixed ? {left: 0, top: 0, width: window.innerWidth, height: window.innerHeight} : parent.getBoundingClientRect();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startLeft = panelRect.left - parentRect.left;
+        const startTop = panelRect.top - parentRect.top;
+        panel.style.position = fixed ? 'fixed' : 'absolute';
+        panel.style.left = `${startLeft}px`;
+        panel.style.top = `${startTop}px`;
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+        panel.style.zIndex = String(++floatingZ);
+        const onMove = (ev) => {
+          const bounds = fixed ? {width: window.innerWidth, height: window.innerHeight} : parent.getBoundingClientRect();
+          const maxLeft = Math.max(0, bounds.width - panel.offsetWidth);
+          const maxTop = Math.max(0, bounds.height - panel.offsetHeight);
+          const nextLeft = Math.min(maxLeft, Math.max(0, startLeft + ev.clientX - startX));
+          const nextTop = Math.min(maxTop, Math.max(0, startTop + ev.clientY - startY));
+          panel.style.left = `${nextLeft}px`;
+          panel.style.top = `${nextTop}px`;
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    }
+
+    makeDraggable(nodeInfo);
+    makeDraggable(citationInfo, {fixed: true});
+    citationClose.addEventListener('click', () => { citationInfo.style.display = 'none'; });
+
+    async function loadStatus() {
+      try {
+        const r = await fetch('/api/status');
+        const s = await r.json();
+        statusEl.textContent = `${s.profile} · chat:${s.chat_ok ? '✓' : '✗'} · embedding:${s.embedding_ok ? '✓' : '✗'} · graphrag:${s.query_server_ok ? '✓' : '✗'}`;
+      } catch (e) {
+        statusEl.textContent = '状态获取失败';
+      }
+    }
+
+    function isNearBottom() {
+      return messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
+    }
+
+    function scrollIfPinned(pinned) {
+      if (pinned) messages.scrollTop = messages.scrollHeight;
+    }
+
+    function addMessage(kind, text, opts = {}) {
+      const pinned = opts.forceScroll ?? isNearBottom();
+      const div = document.createElement('div');
+      div.className = `msg ${kind}`;
+      div.textContent = text || '';
+      messages.appendChild(div);
+      scrollIfPinned(pinned);
+      return div;
+    }
+
+    function addUserMessage(text, images = []) {
+      const div = addMessage('user', '', {forceScroll: true});
+      const safeText = escapeHtml(text || (images.length ? '请描述并分析我上传的图片。' : ''));
+      const imgs = images.map(img => `<img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.name || 'uploaded image')}">`).join('');
+      div.innerHTML = `${safeText ? `<div>${safeText}</div>` : ''}${imgs}`;
+      return div;
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    function parseCitationText(text) {
+      const refs = [];
+      const seen = new Set();
+      const add = (type, id) => {
+        id = String(id || '').trim();
+        if (!id) return;
+        const key = `${type}:${id.toUpperCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          refs.push({type, id});
+        }
+      };
+      const body = String(text || '').replace(/^\[Data:\s*/i, '').replace(/\]$/, '');
+      const grouped = /(Sources|Entities|Relationships|Reports)\s*\(([^)]*)\)/gi;
+      let m;
+      while ((m = grouped.exec(body))) {
+        const type = m[1].toLowerCase();
+        for (const id of m[2].split(/[,，;；]\s*/).map(x => x.trim()).filter(Boolean)) add(type, id);
+      }
+      for (const m of body.matchAll(/\bS\d+\b/gi)) add('sources', m[0]);
+      for (const m of body.matchAll(/\bE\d+\b/gi)) add('entities', m[0]);
+      for (const m of body.matchAll(/\bR\d+\b/gi)) add('relationships', m[0]);
+      return refs;
+    }
+
+    function citationSpan(raw) {
+      const refs = parseCitationText(raw);
+      const payload = escapeHtml(JSON.stringify(refs));
+      return `<span class="citation clickable" data-citation="${payload}" title="点击查看引用原文">${escapeHtml(raw)}</span>`;
+    }
+
+    function renderInline(s) {
+      let out = escapeHtml(s);
+      out = out.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|\/uploads\/|\/outputs\/)[^\s)]+)\)/g, '<img src="$2" alt="$1">');
+      out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+      out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      out = out.replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/uploads\/|\/outputs\/)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+      out = out.replace(/\[Data:[^\]]+\]/g, citationSpan);
+      out = out.replace(/\$([^$\n]+)\$/g, (_, m) => `\\(${m}\\)`);
+      return out;
+    }
+
+    function renderFileResults(data) {
+      if (!data.ok) {
+        fileResults.innerHTML = `<div class="fileResult"><div class="fileResultName">检索失败</div><div class="fileResultMeta">${escapeHtml(data.error || 'unknown error')}</div></div>`;
+        return;
+      }
+      if (!data.results.length) {
+        fileResults.innerHTML = `<div class="fileResult"><div class="fileResultName">未找到匹配文件</div><div class="fileResultMeta">已索引 ${data.indexed_files || 0} 个文件</div></div>`;
+        return;
+      }
+      const rows = data.results.map(r => `
+        <div class="fileResult">
+          <div class="fileResultName">${r.rank}. ${escapeHtml(r.name)}</div>
+          <div class="fileResultMeta">score=${r.score} · ${escapeHtml(r.ext)} · ${escapeHtml(r.size_human)} · ${escapeHtml(r.relative_path)}</div>
+          <div class="fileResultActions">
+            <a href="${escapeHtml(r.view_url)}" target="_blank" rel="noreferrer">打开/预览</a>
+            <a href="${escapeHtml(r.download_url)}" target="_blank" rel="noreferrer">下载文件</a>
+            <a href="#" data-path="${escapeHtml(r.path)}">复制路径</a>
+          </div>
+        </div>`).join('');
+      fileResults.innerHTML = `<div class="graphHint">共找到 ${data.total} 个，显示 ${data.returned} 个。</div>${rows}`;
+      fileResults.querySelectorAll('a[data-path]').forEach(a => {
+        a.addEventListener('click', async (e) => {
+          e.preventDefault();
+          await navigator.clipboard.writeText(a.dataset.path || '');
+          a.textContent = '已复制';
+          setTimeout(() => { a.textContent = '复制路径'; }, 1200);
+        });
+      });
+    }
+
+    async function runFileSearch(refresh = false) {
+      const q = fileSearchInput.value.trim();
+      if (!q) return;
+      fileResults.innerHTML = '<div class="fileResult"><div class="fileResultName">正在检索...</div></div>';
+      try {
+        const res = await fetch(`/api/file-title-search?q=${encodeURIComponent(q)}&limit=100${refresh ? '&refresh=1' : ''}`);
+        renderFileResults(await res.json());
+      } catch (e) {
+        renderFileResults({ok: false, error: e.message, results: []});
+      }
+    }
+
+    function renderMarkdown(md) {
+      const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+      const html = [];
+      let para = [];
+      let list = null;
+      let inCode = false;
+      let code = [];
+      let inMath = false;
+      let math = [];
+      const flushPara = () => {
+        if (para.length) {
+          html.push(`<p>${renderInline(para.join(' '))}</p>`);
+          para = [];
+        }
+      };
+      const closeList = () => {
+        if (list) {
+          html.push(`</${list}>`);
+          list = null;
+        }
+      };
+      for (const rawLine of lines) {
+        const line = rawLine;
+        const trimmed = line.trim();
+        if (inCode) {
+          if (trimmed.startsWith('```')) {
+            html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+            code = [];
+            inCode = false;
+          } else code.push(line);
+          continue;
+        }
+        if (inMath) {
+          if (trimmed.endsWith('$$')) {
+            math.push(line.replace(/\$\$\s*$/, ''));
+            html.push(`<div class="math-block">\\[${math.join('\n')}\\]</div>`);
+            math = [];
+            inMath = false;
+          } else math.push(line);
+          continue;
+        }
+        if (trimmed.startsWith('```')) { flushPara(); closeList(); inCode = true; code = []; continue; }
+        if (trimmed.startsWith('$$')) {
+          flushPara(); closeList();
+          const rest = line.replace(/^\s*\$\$\s*/, '');
+          if (rest.trim().endsWith('$$')) html.push(`<div class="math-block">\\[${rest.replace(/\$\$\s*$/, '')}\\]</div>`);
+          else { inMath = true; math = [rest]; }
+          continue;
+        }
+        if (!trimmed) { flushPara(); closeList(); continue; }
+        if (/^---+$/.test(trimmed)) { flushPara(); closeList(); html.push('<hr>'); continue; }
+        const h = trimmed.match(/^(#{1,3})\s+(.+)$/);
+        if (h) { flushPara(); closeList(); html.push(`<h${h[1].length}>${renderInline(h[2])}</h${h[1].length}>`); continue; }
+        const ol = trimmed.match(/^\d+[.)]\s+(.+)$/);
+        if (ol) { flushPara(); if (list !== 'ol') { closeList(); list = 'ol'; html.push('<ol>'); } html.push(`<li>${renderInline(ol[1])}</li>`); continue; }
+        const ul = trimmed.match(/^[-*+]\s+(.+)$/);
+        if (ul) { flushPara(); if (list !== 'ul') { closeList(); list = 'ul'; html.push('<ul>'); } html.push(`<li>${renderInline(ul[1])}</li>`); continue; }
+        const bq = trimmed.match(/^>\s*(.+)$/);
+        if (bq) { flushPara(); closeList(); html.push(`<blockquote>${renderInline(bq[1])}</blockquote>`); continue; }
+        closeList();
+        para.push(line);
+      }
+      if (inCode) html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+      if (inMath) html.push(`<div class="math-block">\\[${math.join('\n')}\\]</div>`);
+      flushPara();
+      closeList();
+      return html.join('\n') || '<p>[no answer]</p>';
+    }
+
+    let mathTimer = null;
+    function scheduleMathTypeset(el) {
+      clearTimeout(mathTimer);
+      mathTimer = setTimeout(() => {
+        if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([el]).catch(() => {});
+      }, 180);
+    }
+
+    function renderAssistant(div) {
+      div.innerHTML = renderMarkdown(div.dataset.raw || '');
+      scheduleMathTypeset(div);
+    }
+
+    function appendTool(text) {
+      currentAssistant = null;
+      currentThinking = null;
+      addMessage('tool', text);
+    }
+
+    function appendThinking(text) {
+      if (!text) return;
+      const pinned = isNearBottom();
+      if (!currentThinking) currentThinking = addMessage('thinking', '', {forceScroll: pinned});
+      currentThinking.textContent += text;
+      scrollIfPinned(pinned);
+    }
+
+    function appendAnswer(text) {
+      if (!text) return;
+      currentThinking = null;
+      const pinned = isNearBottom();
+      if (!currentAssistant) {
+        currentAssistant = addMessage('assistant', '', {forceScroll: pinned});
+        currentAssistant.dataset.raw = '';
+        currentAssistant.citationContextIds = [...currentTurnContextIds];
+      }
+      currentAssistant.dataset.raw += text;
+      renderAssistant(currentAssistant);
+      scrollIfPinned(pinned);
+    }
+
+    function setAnswer(text) {
+      currentThinking = null;
+      const pinned = isNearBottom();
+      if (!currentAssistant) {
+        currentAssistant = addMessage('assistant', '', {forceScroll: pinned});
+        currentAssistant.citationContextIds = [...currentTurnContextIds];
+      }
+      currentAssistant.dataset.raw = text || '[no answer]';
+      renderAssistant(currentAssistant);
+      scrollIfPinned(pinned);
+    }
+
+    function parseSSE(buffer, onEvent) {
+      let idx;
+      while ((idx = buffer.indexOf('\n\n')) >= 0) {
+        const raw = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        let event = 'message';
+        let data = '';
+        for (const line of raw.split('\n')) {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          if (line.startsWith('data:')) data += line.slice(5).trim();
+        }
+        if (data) {
+          try { onEvent(event, JSON.parse(data)); }
+          catch { onEvent(event, data); }
+        }
+      }
+      return buffer;
+    }
+
+    async function sendMessage(text) {
+      currentTurnContextIds = [];
+      const imagesToSend = [...uploadedImages];
+      addUserMessage(text, imagesToSend);
+      uploadedImages = [];
+      renderPreview();
+      currentAssistant = null;
+      currentThinking = null;
+      send.disabled = true;
+      input.disabled = true;
+      fileInput.disabled = true;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({message: text, images: imagesToSend, thread_id: threadId})
+        });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        while (true) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, {stream: true});
+          buffer = parseSSE(buffer, handleEvent);
+        }
+      } catch (e) {
+        addMessage('error', '请求失败：' + e.message);
+      } finally {
+        send.disabled = false;
+        input.disabled = false;
+        fileInput.disabled = false;
+        input.focus();
+      }
+    }
+
+    async function uploadImage(file) {
+      if (!file.type.startsWith('image/')) throw new Error(`${file.name} 不是图片`);
+      const fd = new FormData();
+      fd.append('file', file);
+      const r = await fetch('/api/upload', {method: 'POST', body: fd});
+      const data = await r.json();
+      if (!r.ok || !data.ok) throw new Error(data.error || `上传失败: ${file.name}`);
+      return data;
+    }
+
+    function renderPreview() {
+      preview.innerHTML = '';
+      preview.style.display = uploadedImages.length ? 'flex' : 'none';
+      uploadedImages.forEach((img, idx) => {
+        const div = document.createElement('div');
+        div.className = 'thumb';
+        div.innerHTML = `<img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.name || 'image')}"><button type="button" title="移除">×</button>`;
+        div.querySelector('button').onclick = () => {
+          uploadedImages.splice(idx, 1);
+          renderPreview();
+        };
+        preview.appendChild(div);
+      });
+    }
+
+    fileSearchBtn.addEventListener('click', () => runFileSearch(false));
+    fileRefreshBtn.addEventListener('click', () => runFileSearch(true));
+    fileSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') runFileSearch(false);
+    });
+
+    graphExpandBtn.addEventListener('click', () => {
+      const graphPanel = document.querySelector('.graph');
+      graphPanel.classList.toggle('expanded');
+      graphExpandBtn.textContent = graphPanel.classList.contains('expanded') ? '退出放大' : '放大图谱';
+      setTimeout(() => { if (lastGraph) drawGraph(lastGraph); }, 80);
+    });
+
+    window.addEventListener('resize', () => {
+      if (lastGraph) requestAnimationFrame(() => drawGraph(lastGraph));
+    });
+
+    fileInput.addEventListener('change', async () => {
+      const files = Array.from(fileInput.files || []).slice(0, 4 - uploadedImages.length);
+      if (!files.length) return;
+      send.disabled = true;
+      statusEl.textContent = '正在上传图片...';
+      try {
+        for (const f of files) uploadedImages.push(await uploadImage(f));
+        renderPreview();
+        statusEl.textContent = `已上传 ${uploadedImages.length} 张图片`;
+      } catch (e) {
+        addMessage('error', '图片上传失败：' + e.message);
+      } finally {
+        fileInput.value = '';
+        send.disabled = false;
+      }
+    });
+
+    function handleEvent(event, data) {
+      if (event === 'status') {
+        statusEl.textContent = data.text || '处理中...';
+      } else if (event === 'graph') {
+        registerCitationContext(data);
+        drawGraph(data);
+      } else if (event === 'thinking_delta') {
+        appendThinking(data.text || '');
+      } else if (event === 'answer_delta') {
+        appendAnswer(data.text || '');
+      } else if (event === 'image_analysis') {
+        appendTool(`[image analysis]\n${data.text || ''}`);
+      } else if (event === 'tool') {
+        const q = data.args && data.args.query ? `: ${data.args.query}` : '';
+        appendTool(`[tool] ${data.name}${q}`);
+      } else if (event === 'tool_result') {
+        appendTool(`[tool→ ${data.chars} chars] ${data.name || ''}\n${data.preview || ''}`);
+      } else if (event === 'answer') {
+        setAnswer(data.text || '[no answer]');
+      } else if (event === 'warning') {
+        appendTool('[warning] ' + data.text);
+      } else if (event === 'error') {
+        addMessage('error', data.text || '未知错误');
+      } else if (event === 'done') {
+        statusEl.textContent = `完成 · ${data.elapsed}s · thread ${data.thread_id}`;
+      }
+    }
+
+    function registerCitationContext(graph) {
+      if (!graph || !graph.context_id) return;
+      citationContexts.set(graph.context_id, graph);
+      if (graph.citation_context && !currentTurnContextIds.includes(graph.context_id)) {
+        currentTurnContextIds.push(graph.context_id);
+      }
+    }
+
+    function drawGraph(graph) {
+      lastGraph = graph;
+      const nodes = (graph.nodes || []).map(n => ({...n}));
+      const edges = graph.edges || [];
+      graphMeta.textContent = `${nodes.length} 节点 · ${edges.length} 关系 · ${graph.sources?.length || 0} 片段 · ${graph.query || ''}`;
+      svg.innerHTML = '';
+      const wrap = $('graphWrap');
+      const width = Math.max(520, wrap.clientWidth || 900);
+      const height = Math.max(420, wrap.clientHeight || 620);
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+      const nodeInfoBody = nodeInfo.querySelector('.nodeInfoBody');
+      if (!nodes.length) {
+        details.textContent = '没有检索到可展示的实体关系。';
+        nodeInfoBody.textContent = '没有检索到可展示的实体关系。';
+        return;
+      }
+      nodeInfo.querySelector('.dragHandle').textContent = '节点信息（可拖动）';
+      nodeInfoBody.textContent = '点击图中的节点，可在这里查看实体说明和相关关系。';
+
+      const cx = width / 2, cy = height / 2;
+      const maxDegree = Math.max(...nodes.map(n => Number(n.degree || 1)), 1);
+      const rxOuter = Math.max(180, width * 0.38);
+      const ryOuter = Math.max(140, height * 0.34);
+      const useTwoRings = nodes.length > 18;
+      nodes.forEach((n, i) => {
+        const angle = (Math.PI * 2 * i) / nodes.length - Math.PI / 2;
+        const ringScale = useTwoRings && i % 2 ? 0.66 : 1;
+        const offset = useTwoRings && i % 2 ? Math.PI / nodes.length : 0;
+        n.x = cx + Math.cos(angle + offset) * rxOuter * ringScale;
+        n.y = cy + Math.sin(angle + offset) * ryOuter * ringScale;
+        n.r = Math.max(11, Math.min(30, 11 + Number(n.degree || 1) / maxDegree * 19));
+      });
+      const byId = new Map(nodes.map(n => [n.id, n]));
+
+      const edgeLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      const nodeLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      svg.appendChild(edgeLayer);
+      svg.appendChild(nodeLayer);
+
+      for (const e of edges) {
+        const s = byId.get(e.source);
+        const t = byId.get(e.target);
+        if (!s || !t) continue;
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', s.x); line.setAttribute('y1', s.y);
+        line.setAttribute('x2', t.x); line.setAttribute('y2', t.y);
+        line.setAttribute('class', 'edge');
+        line.setAttribute('stroke-width', String(Math.max(1.6, Math.min(5, 1.4 + Number(e.weight || 1)))));
+        edgeLayer.appendChild(line);
+      }
+
+      nodes.forEach((n, i) => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'graphNode');
+        g.setAttribute('transform', `translate(${n.x},${n.y})`);
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('r', String(n.r));
+        c.setAttribute('class', 'node entity ' + (i % 2 ? 'alt' : ''));
+        const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+        title.textContent = n.label;
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('class', 'label');
+        label.setAttribute('x', String(n.r + 9));
+        label.setAttribute('y', '5');
+        label.textContent = String(n.label || '').length > 34 ? String(n.label).slice(0, 34) + '…' : n.label;
+        g.appendChild(title);
+        g.appendChild(c);
+        g.appendChild(label);
+        g.addEventListener('click', () => {
+          svg.querySelectorAll('.node.selected').forEach(el => el.classList.remove('selected'));
+          c.classList.add('selected');
+          showNode(n, graph);
+        });
+        nodeLayer.appendChild(g);
+      });
+
+      const srcText = (graph.sources || []).slice(0, 5).map(s =>
+        `S${s.rank}: ${(s.documents || []).join('; ') || 'unknown'}\n${s.text}`
+      ).join('\n\n');
+      details.textContent = `查询：${graph.query}\n\n图谱统计：${nodes.length} 节点，${edges.length} 关系\n\n相关片段：\n${srcText || '暂无片段'}`;
+    }
+
+    function showNode(n, graph) {
+      const entity = (graph.entities || []).find(e =>
+        e.title === n.label || e.title === n.id || e.eid === n.eid || e.id === n.id
+      ) || {};
+      const relatedEdges = (graph.edges || []).filter(e => e.source === n.id || e.target === n.id).slice(0, 12);
+      const related = relatedEdges.map(e => `- ${e.source} → ${e.target}: ${e.label || ''}`).join('\n');
+      const relationDesc = (graph.relationships || [])
+        .filter(r => r.source === n.id || r.target === n.id || r.source === n.label || r.target === n.label)
+        .slice(0, 3)
+        .map(r => r.description)
+        .filter(Boolean)
+        .join('\n');
+      const desc = n.description || entity.description || relationDesc || '暂无说明，可查看下方相关关系。';
+      const type = n.type || entity.type || n.group || 'entity';
+      const degree = n.degree || entity.degree || '-';
+      const text = `实体：${n.label}\n类型：${type}\n度：${degree}\n\n说明：${desc}\n\n相关关系：\n${related || '暂无'}`;
+      details.textContent = text;
+      details.scrollTop = 0;
+      nodeInfo.querySelector('.dragHandle').textContent = `节点信息：${n.label || n.id}（可拖动）`;
+      const nodeInfoBody = nodeInfo.querySelector('.nodeInfoBody');
+      nodeInfoBody.innerHTML = `
+        <div class="nodeInfoTitle">${escapeHtml(n.label || n.id)}</div>
+        <div class="nodeInfoMeta">类型：${escapeHtml(type)} · 度：${escapeHtml(degree)}</div>
+        <div><strong>说明：</strong>${escapeHtml(desc)}</div>
+        <div style="margin-top:8px"><strong>相关关系：</strong>\n${escapeHtml(related || '暂无')}</div>
+      `;
+      nodeInfoBody.scrollTop = 0;
+    }
+
+    function sourceById(ctx, id) {
+      const raw = String(id || '').trim();
+      const num = Number(raw.replace(/^S/i, ''));
+      const sources = ctx.sources || [];
+      if (!Number.isNaN(num)) {
+        const oneBased = sources.find(s => Number(s.rank) === num - 1 || String(s.sid || '').toUpperCase() === `S${num - 1}`);
+        if (oneBased) return oneBased;
+      }
+      return sources.find(s => {
+        const sid = String(s.sid || '').toUpperCase();
+        const rank = Number(s.rank);
+        return sid === raw.toUpperCase()
+          || `S${rank}`.toUpperCase() === raw.toUpperCase()
+          || String(rank) === raw.replace(/^S/i, '');
+      });
+    }
+
+    function entityById(ctx, id) {
+      return (ctx.entities || []).find(e => e.eid === id || String(e.eid || '').replace(/^E/i, '') === id.replace(/^E/i, ''));
+    }
+
+    function relationshipById(ctx, id) {
+      return (ctx.relationships || []).find(r => r.rid === id || String(r.rid || '').replace(/^R/i, '') === id.replace(/^R/i, ''));
+    }
+
+    function showCitation(refs, contextIds) {
+      const ids = [...new Set([
+        ...((contextIds && contextIds.length) ? contextIds : []),
+        ...currentTurnContextIds,
+        ...Array.from(citationContexts.keys()).reverse(),
+      ])];
+      const lines = ['引用详情', ''];
+      let found = 0;
+      if (!refs.length) {
+        lines.push('未识别到可定位的引用编号。当前支持 Sources(S1)、Entities(E1)、Relationships(R1)，也支持 [Data: S1, ...] 这类格式。');
+      }
+      for (const ctxId of ids) {
+        const ctx = citationContexts.get(ctxId);
+        if (!ctx) continue;
+        const block = [];
+        for (const ref of refs) {
+          if (ref.type === 'sources') {
+            const s = sourceById(ctx, ref.id);
+            if (s) {
+              found++;
+              block.push(`${s.sid || ref.id}\n文档：${(s.documents || []).join('; ') || 'unknown'}\ntext_unit：${s.id}\n原文：${s.text}`);
+            }
+          } else if (ref.type === 'entities') {
+            const e = entityById(ctx, ref.id);
+            if (e) {
+              found++;
+              block.push(`${e.eid || ref.id}\n实体：${e.title}\n类型：${e.type}\n描述：${e.description || '暂无'}`);
+            }
+          } else if (ref.type === 'relationships') {
+            const r = relationshipById(ctx, ref.id);
+            if (r) {
+              found++;
+              block.push(`${r.rid || ref.id}\n关系：${r.source} → ${r.target}\n权重：${r.weight}\n描述：${r.description || '暂无'}`);
+            }
+          }
+        }
+        if (block.length) {
+          lines.push(`上下文：${ctxId} | 工具：${ctx.tool || '-'} | 查询：${ctx.tool_query || ctx.query || '-'}`);
+          lines.push(block.join('\n\n'));
+          lines.push('');
+          if (found >= refs.length) break;
+        }
+      }
+      if (!found && refs.length) {
+        const wantedSources = refs.filter(r => r.type === 'sources').map(r => r.id).join(', ');
+        lines.push('未精确匹配到对应编号。');
+        if (wantedSources) lines.push(`已尝试查找源编号：${wantedSources}。`);
+        lines.push('可用片段如下，供参考：');
+        const fallbackCtx = ids.map(id => citationContexts.get(id)).find(ctx => ctx && (ctx.sources || []).length);
+        if (fallbackCtx) {
+          for (const s of (fallbackCtx.sources || []).slice(0, 8)) {
+            lines.push(`${s.sid || `S${s.rank}`}
+文档：${(s.documents || []).join('; ') || 'unknown'}
+text_unit：${s.id}
+原文：${s.text}`);
+            lines.push('');
+          }
+        } else {
+          lines.push('当前页面还没有可用的 GraphRAG 片段缓存，请重新提问生成图谱后再点击引用。');
+        }
+      }
+      const text = lines.join('\n');
+      details.textContent = text;
+      citationBody.textContent = text;
+      citationInfo.style.display = 'block';
+      citationInfo.style.zIndex = String(++floatingZ);
+    }
+
+    messages.addEventListener('click', (e) => {
+      const el = e.target.closest('.citation.clickable');
+      if (!el) return;
+      try {
+        const refs = JSON.parse(el.dataset.citation || '[]');
+        const msg = el.closest('.assistant');
+        showCitation(refs, msg?.citationContextIds || []);
+      } catch (err) {
+        const text = '引用解析失败：' + err.message;
+        details.textContent = text;
+        citationBody.textContent = text;
+        citationInfo.style.display = 'block';
+      }
+    });
+
+    $('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text && !uploadedImages.length) return;
+      input.value = '';
+      sendMessage(text);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        $('form').requestSubmit();
+      }
+    });
+
+    loadStatus();
+    addMessage('assistant', '你好，我是 GraphRAG Agent。输入问题后，右侧会实时显示相关实体和关系图。');
+  </script>
+</body>
+</html>
